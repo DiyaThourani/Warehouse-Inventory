@@ -1,0 +1,107 @@
+// Warehouse Inventory and Supplier Coordination System
+// Paste this into https://dbdiagram.io to get an editable ERD.
+// [R] = reference table (copied to every node)
+// [D] = distributed by warehouse_id   [P] = also partitioned by month
+
+Table warehouses [note: '[R] reference'] {
+  warehouse_id text [pk]
+  name text
+  city text
+}
+
+Table products [note: '[R] reference'] {
+  sku_id text [pk]
+  name text
+  category text
+  unit_cost numeric
+}
+
+Table suppliers [note: '[R] reference'] {
+  supplier_id text [pk]
+  name text
+  contract_lead_days int
+  actual_lead_days numeric
+  on_time_rate numeric
+}
+
+Table supplier_products [note: '[R] reference'] {
+  supplier_id text [pk, ref: > suppliers.supplier_id]
+  sku_id text [pk, ref: > products.sku_id]
+  unit_price numeric
+  min_order_qty int
+}
+
+Table users [note: '[R] reference'] {
+  user_id serial [pk]
+  name text
+  email text [unique]
+  password_hash text
+  role user_role
+  warehouse_id text [ref: > warehouses.warehouse_id]
+}
+
+Table inventory [note: '[D] distributed by warehouse_id'] {
+  warehouse_id text [pk, ref: > warehouses.warehouse_id]
+  sku_id text [pk, ref: > products.sku_id]
+  on_hand_qty int
+  reserved_qty int
+  reorder_point int
+  safety_stock int
+  updated_at timestamptz
+}
+
+Table sales_orders [note: '[D] distributed by warehouse_id'] {
+  warehouse_id text [pk, ref: > warehouses.warehouse_id]
+  order_id bigserial [pk]
+  created_by int [ref: > users.user_id]
+  status order_status
+  created_at timestamptz
+}
+
+Table sales_order_lines [note: '[D] distributed by warehouse_id'] {
+  warehouse_id text [pk]
+  order_id bigint [pk]
+  sku_id text [pk, ref: > products.sku_id]
+  qty int
+}
+Ref: sales_order_lines.(warehouse_id, order_id) > sales_orders.(warehouse_id, order_id)
+
+Table stock_transfers [note: '[D] distributed by from_wh'] {
+  from_wh text [pk, ref: > warehouses.warehouse_id]
+  transfer_id bigserial [pk]
+  to_wh text [ref: > warehouses.warehouse_id]
+  sku_id text [ref: > products.sku_id]
+  qty int
+  status transfer_status
+  created_at timestamptz
+  completed_at timestamptz
+}
+
+Table purchase_orders [note: '[D] distributed by warehouse_id'] {
+  warehouse_id text [pk, ref: > warehouses.warehouse_id]
+  po_id bigserial [pk]
+  supplier_id text [ref: > suppliers.supplier_id]
+  status po_status
+  approved_by int [ref: > users.user_id]
+  ordered_at timestamptz
+  expected_at timestamptz
+  received_at timestamptz
+  created_at timestamptz
+}
+
+Table purchase_order_lines [note: '[D] distributed by warehouse_id'] {
+  warehouse_id text [pk]
+  po_id bigint [pk]
+  sku_id text [pk, ref: > products.sku_id]
+  qty_ordered int
+  qty_received int
+  unit_price numeric
+}
+Ref: purchase_order_lines.(warehouse_id, po_id) > purchase_orders.(warehouse_id, po_id)
+
+Table demand_history [note: '[D][P] distributed by warehouse_id, partitioned by month'] {
+  warehouse_id text [pk, ref: > warehouses.warehouse_id]
+  sku_id text [pk, ref: > products.sku_id]
+  sale_date date [pk]
+  qty_sold int
+}
